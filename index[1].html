@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tax Operations | Team Workspace</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f5f7fb;--panel:#fff;--ink:#172033;--muted:#687386;--line:#e5e9f0;--brand:#234c8c;--brand2:#183967;--green:#16794b;--amber:#9a6500;--red:#a52d2d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,Arial,sans-serif}
+header{background:#142b4d;color:white;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0}header small{color:#c6d4e8}.wrap{max-width:1200px;margin:24px auto;padding:0 18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #17203308}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.stat strong{font-size:27px;display:block}.stat span,.muted{color:var(--muted);font-size:13px}
+h2{font-size:17px;margin:0 0 14px}h3{font-size:15px;margin:0 0 10px}
+input,select,textarea,button{font:inherit}input,select,textarea{width:100%;padding:10px 11px;border:1px solid #d5dce7;border-radius:8px;background:white;color:var(--ink)}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px}.field{margin-bottom:12px}
+button{border:0;border-radius:8px;padding:10px 14px;background:var(--brand);color:white;cursor:pointer;font-weight:600}button:hover{background:var(--brand2)}button.secondary{background:#edf1f7;color:#26364d}button.danger{background:#a52d2d}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}th{color:var(--muted);font-weight:600}
+.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:#edf1f7;font-size:12px}.pill.done{background:#e5f5ec;color:var(--green)}.pill.review{background:#fff3d8;color:var(--amber)}
+.hidden{display:none!important}.notice{padding:11px 13px;border-radius:9px;background:#edf4ff;color:#244b80;margin-bottom:14px;font-size:13px}.error{background:#fff0f0;color:var(--red)}.success{background:#eaf7ef;color:var(--green)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tabs button{background:#e9eef6;color:#26364d}.tabs button.active{background:var(--brand);color:white}
+.auth{max-width:440px;margin:7vh auto}.right{margin-left:auto}.small{font-size:12px}.nowrap{white-space:nowrap}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}table{display:block;overflow:auto}header{padding:16px}}
+</style>
+</head>
+<body>
+<header><div><h1>Tax Operations Workspace</h1><small>Shared client management · first MVP</small></div><div class="actions"><span id="who" class="small"></span><button id="logout" class="secondary hidden">Sign out</button></div></header>
+<div class="wrap">
+<section id="setup" class="panel auth hidden">
+<h2>Connect your secure workspace</h2>
+<div class="notice">Enter your Supabase project URL and public anon key. These connect this app to your firm's database. Do not enter a service-role key.</div>
+<div class="field"><label>Supabase Project URL</label><input id="sburl" placeholder="https://your-project.supabase.co"></div>
+<div class="field"><label>Supabase anon/public key</label><textarea id="sbkey" rows="3" placeholder="eyJ..."></textarea></div>
+<div class="actions"><button id="saveconfig">Connect</button></div>
+<p class="muted small">The settings are saved in this browser only. Configure each employee's browser once.</p>
+</section>
+<section id="auth" class="panel auth hidden">
+<h2>Employee sign in</h2>
+<div id="authmsg" class="notice hidden"></div>
+<div class="field"><label>Email</label><input id="email" type="email" autocomplete="username"></div>
+<div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password"></div>
+<div class="actions"><button id="signin">Sign in</button><button id="signup" class="secondary">Create account</button><button id="changeconfig" class="secondary">Change connection</button></div>
+<p class="muted small">New employees can create accounts. Your Supabase administrator can disable public sign-ups after all staff accounts are created.</p>
+</section>
+<main id="app" class="hidden">
+<div id="message" class="notice hidden"></div>
+<div class="grid">
+<div class="panel stat"><strong id="total">0</strong><span>Total clients</span></div>
+<div class="panel stat"><strong id="progress">0</strong><span>In progress</span></div>
+<div class="panel stat"><strong id="reviewcount">0</strong><span>Pending review</span></div>
+<div class="panel stat"><strong id="completed">0</strong><span>Completed</span></div>
+</div>
+<div class="tabs"><button class="active" data-tab="clients">Client directory</button><button data-tab="add">Add client</button><button data-tab="documents">Documents</button><button data-tab="team">Team access</button></div>
+<section id="tab-clients" class="panel">
+<div class="row"><div><h2>Client directory</h2><div class="muted">Shared records visible to authorized team members.</div></div><div><input id="search" placeholder="Search client, entity or tax year"></div><div><select id="filter"><option value="">All statuses</option><option>In Progress</option><option>Pending Review</option><option>Completed</option><option>On Hold</option></select></div><div class="actions"><button id="refresh" class="secondary">Refresh</button></div></div>
+<div style="overflow:auto;margin-top:12px"><table><thead><tr><th>Client / Entity</th><th>Tax year</th><th>Preparer</th><th>Status</th><th>Created</th><th>Action</th></tr></thead><tbody id="clientrows"><tr><td colspan="6" class="muted">No records yet.</td></tr></tbody></table></div>
+</section>
+<section id="tab-add" class="panel hidden">
+<h2>Add a client / tax engagement</h2>
+<div class="row"><div class="field"><label>Client name *</label><input id="clientname" required></div><div class="field"><label>Legal entity name</label><input id="entity"></div></div>
+<div class="row"><div class="field"><label>Entity type</label><select id="entitytype"><option value="">Select</option><option>C Corporation</option><option>S Corporation</option><option>Partnership</option><option>Single-member LLC</option><option>Individual</option><option>Other</option></select></div><div class="field"><label>Tax year *</label><input id="taxyear" type="number" min="2000" max="2100" value="2026"></div></div>
+<div class="row"><div class="field"><label>Tax form</label><select id="taxform"><option value="">Select</option><option>1120</option><option>1120-S</option><option>1065</option><option>1040</option><option>1040-NR</option><option>5472</option><option>Other</option></select></div><div class="field"><label>Assigned preparer (email)</label><input id="preparer" type="email" placeholder="employee@firm.com"></div></div>
+<div class="field"><label>Notes</label><textarea id="notes" rows="3"></textarea></div>
+<div class="actions"><button id="createclient">Create client record</button><button class="secondary" id="clearform">Clear</button></div>
+<p class="muted small">This creates the central client record. Automated folder creation, statement extraction and tax calculations are planned next modules.</p>
+</section>
+<section id="tab-documents" class="panel hidden">
+<h2>Upload client documents</h2>
+<div class="notice">Files are stored in a private Supabase bucket and linked to the selected client. Upload only after your firm administrator has enabled the SQL storage policies in the setup guide.</div>
+<div class="row"><div class="field"><label>Client</label><select id="docclient"><option value="">Select a client</option></select></div><div class="field"><label>Document type</label><select id="doctype"><option>Bank statement</option><option>Credit card statement</option><option>Tax return</option><option>Invoice / receipt</option><option>Other supporting document</option></select></div></div>
+<div class="field"><label>Choose file</label><input id="docfile" type="file" accept=".pdf,.csv,.xlsx,.xls,.png,.jpg,.jpeg"></div>
+<div class="actions"><button id="uploaddoc">Upload document</button><button id="listdocs" class="secondary">Refresh document list</button></div>
+<div style="overflow:auto;margin-top:14px"><table><thead><tr><th>Client</th><th>Document</th><th>Type</th><th>Uploaded</th></tr></thead><tbody id="docrows"><tr><td colspan="4" class="muted">Select a client and refresh.</td></tr></tbody></table></div>
+</section>
+<section id="tab-team" class="panel hidden">
+<h2>Team access</h2>
+<p>Employee accounts are created from the sign-in screen using their work email. Supabase Authentication manages passwords; this app never stores them.</p>
+<ol><li>Share the app URL with employees.</li><li>Each employee selects <b>Create account</b> once.</li><li>Verify their email if email confirmation is enabled.</li><li>Ask the administrator to turn off public sign-ups after the team is onboarded.</li></ol>
+<div class="notice">MVP access control: authenticated employees can view and manage shared client records. Before using real taxpayer data, add role-based permissions (preparer/reviewer/admin), company-approved security settings, backups and an access policy.</div>
+</section>
+</main>
+</div>
+<script>
+let db=null, currentUser=null, clients=[];
+const $=id=>document.getElementById(id);
+function msg(text,kind=''){const el=$('message');el.textContent=text;el.className='notice '+kind;el.classList.remove('hidden');}
+function authmsg(text,kind=''){const el=$('authmsg');el.textContent=text;el.className='notice '+kind;el.classList.remove('hidden');}
+function show(which){['setup','auth','app'].forEach(x=>$(x).classList.toggle('hidden',x!==which));$('logout').classList.toggle('hidden',which!=='app');}
+function getConfig(){return {url:localStorage.getItem('tax_sb_url'),key:localStorage.getItem('tax_sb_key')};}
+async function connect(){let c=getConfig();if(!c.url||!c.key){show('setup');return;}try{db=window.supabase.createClient(c.url,c.key);const {data:{session}}=await db.auth.getSession();if(session){currentUser=session.user;await enterApp();}else show('auth');db.auth.onAuthStateChange(async(_e,s)=>{if(s){currentUser=s.user;await enterApp();}else{currentUser=null;show('auth');}});}catch(e){show('setup');}}
+async function enterApp(){show('app');$('who').textContent=currentUser.email||'';await loadClients();}
+$('saveconfig').onclick=()=>{localStorage.setItem('tax_sb_url',$('sburl').value.trim());localStorage.setItem('tax_sb_key',$('sbkey').value.trim());connect();};
+$('changeconfig').onclick=()=>{const c=getConfig();$('sburl').value=c.url||'';$('sbkey').value=c.key||'';show('setup');};
+$('signin').onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)authmsg(error.message,'error');};
+$('signup').onclick=async()=>{const {error}=await db.auth.signUp({email:$('email').value.trim(),password:$('password').value});if(error)authmsg(error.message,'error');else authmsg('Account created. Check your email if confirmation is enabled.','success');};
+$('logout').onclick=()=>db.auth.signOut();
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['clients','add','documents','team'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));});
+async function loadClients(){const {data,error}=await db.from('clients').select('*').order('created_at',{ascending:false});if(error){msg(error.message+' — Check that setup.sql has been run.','error');return;}clients=data||[];renderClients();}
+function renderClients(){const q=$('search').value.toLowerCase(),f=$('filter').value;let arr=clients.filter(c=>(!f||c.status===f)&&[c.client_name,c.entity_name,c.tax_year,c.preparer_email].join(' ').toLowerCase().includes(q));$('total').textContent=clients.length;$('progress').textContent=clients.filter(c=>c.status==='In Progress').length;$('reviewcount').textContent=clients.filter(c=>c.status==='Pending Review').length;$('completed').textContent=clients.filter(c=>c.status==='Completed').length;
+$('clientrows').innerHTML=arr.length?arr.map(c=>`<tr><td><b>${esc(c.client_name)}</b><br><span class="muted">${esc(c.entity_name||'')}</span><br><span class="muted">${esc(c.entity_type||'')} · ${esc(c.tax_form||'')}</span></td><td>${esc(c.tax_year)}</td><td>${esc(c.preparer_email||'—')}</td><td><span class="pill ${c.status==='Completed'?'done':c.status==='Pending Review'?'review':''}">${esc(c.status)}</span></td><td>${new Date(c.created_at).toLocaleDateString()}</td><td><select data-status="${c.id}" aria-label="Update status"><option ${c.status==='In Progress'?'selected':''}>In Progress</option><option ${c.status==='Pending Review'?'selected':''}>Pending Review</option><option ${c.status==='Completed'?'selected':''}>Completed</option><option ${c.status==='On Hold'?'selected':''}>On Hold</option></select></td></tr>`).join(''):'<tr><td colspan="6" class="muted">No matching clients.</td></tr>';
+document.querySelectorAll('[data-status]').forEach(s=>s.onchange=async()=>{const {error}=await db.from('clients').update({status:s.value}).eq('id',s.dataset.status);if(error)msg(error.message,'error');else{msg('Client status updated.','success');loadClients();}});$('docclient').innerHTML='<option value="">Select a client</option>'+clients.map(c=>`<option value="${c.id}">${esc(c.client_name)} — ${esc(c.tax_year)}</option>`).join('');}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('search').oninput=renderClients;$('filter').onchange=renderClients;$('refresh').onclick=loadClients;
+$('createclient').onclick=async()=>{const name=$('clientname').value.trim(),year=Number($('taxyear').value);if(!name||!year){msg('Client name and tax year are required.','error');return;}const row={client_name:name,entity_name:$('entity').value.trim()||null,entity_type:$('entitytype').value||null,tax_year:year,tax_form:$('taxform').value||null,preparer_email:$('preparer').value.trim()||null,notes:$('notes').value.trim()||null,status:'In Progress',created_by:currentUser.id};const {error}=await db.from('clients').insert(row);if(error)msg(error.message,'error');else{msg('Client record created.','success');['clientname','entity','preparer','notes'].forEach(x=>$(x).value='');await loadClients();document.querySelector('[data-tab="clients"]').click();}};
+$('clearform').onclick=()=>['clientname','entity','preparer','notes'].forEach(x=>$(x).value='');
+$('uploaddoc').onclick=async()=>{const cid=$('docclient').value,file=$('docfile').files[0];if(!cid||!file){msg('Choose a client and a file.','error');return;}if(file.size>25*1024*1024){msg('File is larger than the 25 MB MVP limit.','error');return;}const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_'),path=`${cid}/${Date.now()}_${safe}`;const {error:upErr}=await db.storage.from('client-documents').upload(path,file,{upsert:false});if(upErr){msg(upErr.message,'error');return;}const {error}=await db.from('documents').insert({client_id:cid,file_name:file.name,storage_path:path,document_type:$('doctype').value,uploaded_by:currentUser.id});if(error)msg('File uploaded but document index failed: '+error.message,'error');else{msg('Document uploaded securely.','success');$('docfile').value='';listDocs();}};
+async function listDocs(){const cid=$('docclient').value;let query=db.from('documents').select('*,clients(client_name,tax_year)').order('created_at',{ascending:false});if(cid)query=query.eq('client_id',cid);const {data,error}=await query;if(error){msg(error.message,'error');return;}$('docrows').innerHTML=data.length?data.map(d=>`<tr><td>${esc(d.clients?.client_name||'')}</td><td>${esc(d.file_name)}</td><td>${esc(d.document_type)}</td><td>${new Date(d.created_at).toLocaleString()}</td></tr>`).join(''):'<tr><td colspan="4" class="muted">No documents found.</td></tr>';}
+$('listdocs').onclick=listDocs;$('docclient').onchange=listDocs;
+(async()=>{const c=getConfig();if(c.url){$('sburl').value=c.url;$('sbkey').value=c.key||'';}await connect();})();
+</script>
+</body></html>
